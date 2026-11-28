@@ -237,3 +237,50 @@ power-off 要求 0 件、docker は連続 uptime、container も 5 分以上 upt
   ままであるため、CI 側の不安定要因として切り分けが必要。
 - Windows `C:` の空きは 16.1 GiB。専用 distro の VHDX 成長余地を逼迫させる
   （容量監視は root#152）。
+
+## 6. B3-5/B3-6 — client 実用機能と stack refresh（2026-11-29 continuation session）
+
+### 6.1 desktop#80 create スライス（実装・検証済み）
+
+tastile-desktop branch `80` / Draft PR #81（base `release-0-7-0`、commit
+`eedba67`）。recurring create を canonical `POST /v1/source-tiles` へ接続:
+
+- `CreateTileSourceMapper`（pure C#）が `CreateTileFormState` →
+  `CreateSourceTilePayload` を生成。tastile-web `quick-create-schedule-wire.ts`
+  / CLI の既定をミラー（generation kind 1/3、weekday mask、monthly rule、
+  window offset、horizon now+30d）
+- `SyncCommandKind.SourceCreate` + `SyncCommandService.CreateSourceTileAsync`
+  で既存 outbox / idempotency / `observed_at` envelope を共用
+- `RecurringBody` の時刻行が state に落ちていた問題を修正
+- Windows host で `dotnet test` 315 pass / `dotnet build` 0 error
+- edit / readback スライスは後続（issue の分割許容どおり）
+
+### 6.2 perm stack refresh（実測）
+
+- core image を `release-2-1-0` head `717de7da` で WSL distro 内 native build
+  （`tastile-core:717de7da-amd64`）。delta は `openapi.rs` の contract 文書化
+  （core#587, +972 行）と v1/16 追加のみで runtime handler 変更なし
+- web image は `a8463bd` = `release-1-1-0` head のため据置
+- `deploy/stacks.tsv` perm 行を `717de7da-amd64` へ re-pin（commit `4bd9d7f`）
+- `stack.sh perm up -d api worker` で recreate。`GET /v1/health` =
+  `commit_sha=717de7da…` / `database: reachable` / version 2.1.0、
+  worker drain `Empty failures=0` を確認
+
+### 6.3 tastile-web#278 real-API E2E（perm stack・実測）
+
+owner-b credential で sign-in → bridge → Bearer を取得し、reflow contract を
+実 API で通しで検証:
+
+- `POST /v1/source-tiles`（recurring kind=1）→ 200 `accepted`、worker が
+  occurrence を materialize
+- `GET /v1/source-tiles/{id}` → `revision=1`
+- `POST /v1/source-tiles/{id}/reflow/preview` → 200 `result=1`、
+  `aggregate_meta.unplaced_occurrences` を返す（dry-run rollback のため
+  revision 不変 → apply が同 revision で受理されることを確認）
+- `POST /v1/source-tiles/{id}/reflow` → 200 `accepted`
+- `expected_revision=999999` → **409** `{"kind":2,"current_revision":1}` —
+  web#278 の STALE_REVISION retry が前提とする wire 形状と一致
+- 2 回目の run では `unplaced_occurrences` が非空で返却
+  （`reason=2`, `required_duration_ms=1800000` >
+  `available_duration_ms=1071000`, `conflicting_source…`）— UI が表示する
+  未配置理由フィールドの実データを確認
