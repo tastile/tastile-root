@@ -104,3 +104,31 @@ systemctl enable --now tastile-perm-tunnel.service
 物理 LAN・tailnet からは到達不能。Mac への到達は上記 reverse tunnel
 （tailnet SSH のみ、認証は専用鍵）のみ。tailnet / 外部公開経路と
 DNS・証明書は root#144 の決定待ち。
+
+## idle power-off の抑止（root#155 B1 で実測）
+
+WSL は「アイドル」と判断すると logind 経由で distro の power-off を要求する。この
+distro では containerd/docker ごと再起動し、stack 全体が数秒 503 になる。実測では
+`systemd-logind: The system will power off now!` が 30〜90 秒周期で出て、直後に
+container uptime が 0 に戻る。恒久バックエンドの前提と矛盾するため、2 段で抑止する。
+
+1. logind の idle action を無効化（distro 内へ install する）:
+
+```bash
+install -m 0644 99-tastile-perm-keepalive.conf /etc/systemd/logind.conf.d/99-tastile-perm-keepalive.conf
+```
+
+2. idle inhibitor を systemd unit として常駐:
+
+```bash
+install -m 0644 tastile-perm-idle-inhibit.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now tastile-perm-idle-inhibit.service
+```
+
+実測（2026-11-29 02:21 → 02:29）: 適用前は 30〜90 秒周期で power-off 要求と
+docker 再起動が継続。適用後は power-off 要求 0 件、docker は 02:22 以降
+continuous uptime、container も 5 分以上 uptime を保持。
+
+注意: `systemd-inhibit` の option は `--who` / `--why` であり `--reason` ではない
+（`--reason` を渡すと exit code 1 で unit が再起動ループする）。

@@ -172,3 +172,68 @@ amd64）内で 5 service すべて healthy/up。
   reset するため成立しない（Windows `sshd_config` は `C:\ProgramData\ssh\sshd_config`
   が存在せず既定設定）。`netsh interface portproxy` も EBPFNETSH_PREV.DLL 欠落で
   利用不可。恒久 stack への外部到達は root#144 の公開経路決定に依存する。
+
+## 5. B3 — CLI client の実操作（2026-11-29 continuation session）
+
+恒久バックエンド（`http://127.0.0.1:31470`、Windows loopback）に **tastile-cli
+実バイナリ**（`tastile-cli` `release-1-1-0` @ `386d4d0`、Windows native build
+`C:\WSL\cli\target\release\tastile.exe`）を接続し、実操作を通した。
+
+### 5.1 接続の成立
+
+- 認証: Better Auth で専用 owner `cli-owner-<ts>@tastile-perm.invalid` を作成し、
+  `/api/auth/bridge` の `tastile_api_token` を **Windows Credential Manager**
+  （keyring の Windows backend と同じ target `default.tastile-cli` / user
+  `default`、secret は `StoredToken` の JSON）へ書き込んだ。`tastile auth status`
+  → `Signed in.` / `API base: http://127.0.0.1:31470/` / `Reachable:` を確認
+- `tastile doctor` は credential store `present`、config `api_url:
+  http://127.0.0.1:31470` を確認。ただし到達性 probe が認証なしで `GET /v1/tiles`
+  を叩くため 401 を error として表示する（= cli#35 の実症状）
+
+### 5.2 実操作（すべて恒久 stack に対して実行）
+
+| 操作 | 結果 |
+| --- | --- |
+| `source-tiles create --title cli-b3-daily --daily 09:00` | ✓ Created / command_id `01a22331-94dc…` / revision 1 / aggregate `01a22331-94e4…` |
+| `source-tiles create --title cli-b3-weekly --weekly 10:00 --days mon,wed,fri` | ✓ Created / revision 1 / aggregate `01a22331-95f3…` |
+| `source-tiles list` | 4 件（CLI 作成 2 + 既定 2）を `plan_id` 付きで表示 |
+| `source-tiles placements <daily>` | worker が materialized した placement（2026-11-29 09:00–09:30 等）を `open` 状態で返却 |
+| `executions start <placement>` | ✓ Started / revision 1 / execution `01a22332-0a89…`（再実行は同一 execution を返し result=1） |
+| `executions pause <exec>` | ✓ Paused / revision 2 |
+| `executions resume <exec>` | ✓ Resumed / revision 3 |
+| `executions finish <exec> --kind 1` | ✓ Finished / revision 4 |
+| `tiles` / `today` | owner の tile 2 件 / 次の actionable tile 1 件を表示 |
+
+CLI の mutating command は loopback API に対して `TASTILE_ISOLATED_TEST_STACK=confirmed`
+の宣言を要求する。恒久 stack は専用 DB・専用 role・専用 owner・専用 worker・
+外部送信なしの通知 sink（fake / 自社 API 宛 http provider）をseparate  →
+この宣言条件を満たし、宣言の根拠として記録する。
+
+### 5.3 同時に判明した障害（WSL idle power-off）
+
+恒久 stack の利用中に、WSL が **30〜90 秒周期で distro の power-off を要求**する
+事象を実測した。署名: `systemd-logind: The system will power off now!` → 直後に
+containerd/docker が再起動 → 全 container の uptime が 0 に戻る → API が 503/接続
+拒否を返す。CLI の初回実行失敗（os error 10061）と Windows loopback の到達断は
+これが原因で、恒久バックエンドの前提（常時稼働）と矛盾する。
+
+原因: WSL が distro を idle と判定し logind 経由で power-off を要求する。distro
+内の systemd service や container は「session」ではないため抑止にならない。
+
+対処（`deploy/prod-stack/perm/` に正本化）:
+
+1. `/etc/systemd/logind.conf.d/99-tastile-perm-keepalive.conf` → `IdleAction=ignore`
+2. `tastile-perm-idle-inhibit.service` → `systemd-inhibit --what=idle:sleep --mode=block ... sleep infinity`
+
+実測: 適用前 30〜90 秒周期で power-off 要求と docker 再起動が継続。適用後は
+power-off 要求 0 件、docker は連続 uptime、container も 5 分以上 uptime を保持。
+その状態で CLI の全操作（§5.2）が通ることを再確認した。
+
+### 5.4 ホスト側リスク（実測・未解決）
+
+- Windows `D:` ボリュームの状態が `Warning / Full Repair Needed`
+  （`Get-Volume`）。WSL kernel 側でも `I/O error, dev sdd` が観測される。
+  root#143 は既に D: を恒久環境から除外しているが、dev/CI distro が D: 依存の
+  ままであるため、CI 側の不安定要因として切り分けが必要。
+- Windows `C:` の空きは 16.1 GiB。専用 distro の VHDX 成長余地を逼迫させる
+  （容量監視は root#152）。

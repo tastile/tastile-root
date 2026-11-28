@@ -1,0 +1,15 @@
+[Unit]
+Description=Hold an idle inhibitor so WSL does not power off the perm distro
+After=multi-user.target
+
+[Service]
+Type=simple
+# systemd-inhibit takes --who/--why (not --reason). Holding an idle
+# inhibitor keeps logind from powering the distro off while the
+# permanent backend is expected to stay up.
+ExecStart=/usr/bin/systemd-inhibit --what=idle:sleep --mode=block --who=tastile-permanent-backend --why=keep-perm-backend-alive sleep infinity
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
