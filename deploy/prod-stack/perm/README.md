@@ -98,6 +98,41 @@ systemctl enable --now tastile-perm-tunnel.service
   切れれば distro ごと落ち、Mac 側の forward も切れる（unit の
   `Restart=always` は distro 生存中の ssh 切断のみをカバー）。
 
+## Windows クライアント経路 (root#144)
+
+Windows host 上の実 client（tastile-desktop / ブラウザ / CLI）は
+WSL2 localhost forwarding 経由で distro の loopback port に届く。
+`app.localhost` / `api.localhost` の名前解決と Caddy internal CA の
+trust が必要なため、管理者権限で 1 回だけ:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File windows-client-setup.ps1
+```
+
+script が行うこと（すべて冪等）:
+
+1. hosts に `127.0.0.1 app.localhost api.localhost` を追加
+2. caddy container から root CA を取り出し `LocalMachine\Root` へ import
+   （TLS 検証の無効化はしない）
+3. `https://api.localhost/v1/health` / `https://app.localhost/` を実測
+4. `-SetDesktopEnv` 指定時は desktop 用 env
+   （`TASTILE_WEB_BASE_URL` / `TASTILE_API_BASE_URL` /
+   `TASTILE_WEB_ACCOUNT_URL`）をユーザー環境変数へ永続化
+
+API 直接利用（desktop の data plane）は `https://api.localhost`。
+`http://127.0.0.1:31470` も loopback 経由で使えるが、web/auth は
+`BETTER_AUTH_URL=https://app.localhost` 前提のため https 名を使う。
+
+### bridge 障害時の自動復旧（stack-heal 拡張）
+
+`wsl --shutdown` / host 再起動後、docker は compose stack を戻すが
+container 間 forwarding が死んだまま残ることがある（実測 2026-11-29:
+api が db へ `PoolTimedOut` で crash loop、caddy→upstream dial timeout、
+host 公開 port だけ docker-proxy 経由で応答）。この状態は api/worker
+再起動では治らず docker daemon 再起動が必要。`stack-heal` は
+api/worker 再起動で回復しない場合に caddy→api の container 内疎通を
+probe し、死亡時のみ `systemctl restart docker` へ escalate する。
+
 ## 公開範囲
 
 全 service は distro 内 loopback bind + WSL2 localhost forwarding のみ。
