@@ -37,7 +37,7 @@ $hostsPath = "$env:SystemRoot\System32\drivers\etc\hosts"
 $hostsContent = Get-Content $hostsPath -Raw -ErrorAction SilentlyContinue
 $missing = @()
 foreach ($name in 'app.localhost', 'api.localhost') {
-    if ($hostsContent -notmatch "(?m)^\s*127\.0\.0\.1\s+$([regex]::Escape($name))\s*$") {
+    if ($hostsContent -notmatch "(?m)^\s*127\.0\.0\.1\s+[^\r\n]*\b$([regex]::Escape($name))\b") {
         $missing += $name
     }
 }
@@ -52,7 +52,8 @@ ipconfig /flushdns | Out-Null
 
 # --- 2. Caddy internal CA -> Trusted Root ----------------------------------
 $certText = wsl -d $Distro -e bash -lc "docker exec $CaddyContainer cat /data/caddy/pki/authorities/local/root.crt" 2>$null
-if (-not $certText -or $certText -notmatch 'BEGIN CERTIFICATE') {
+$certBody = if ($certText) { $certText -join "`n" } else { '' }
+if ($certBody -notmatch 'BEGIN CERTIFICATE') {
     throw "could not read Caddy root CA from $CaddyContainer in distro $Distro (is the perm stack up?)"
 }
 $certPath = Join-Path $env:TEMP 'tastile-perm-caddy-root.crt'
