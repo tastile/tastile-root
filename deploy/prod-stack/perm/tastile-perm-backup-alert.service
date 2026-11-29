@@ -1,0 +1,14 @@
+[Unit]
+Description=Record and notify on permanent backend backup failure
+# Triggered by perm-backup.service OnFailure=.  The durable record is
+# /var/log/tastile-perm-backup.log plus ${PERM_BACKUP_ROOT}/.last-status.json
+# (written by perm-backup.sh itself).  When PERM_BACKUP_NOTIFY_CMD is set in
+# /etc/tastile-perm/backup.env it is executed once with the journal as
+# context; the command is operator-supplied (e.g. an ntfy/curl call) and is
+# never given secret material by this unit.
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/tastile-perm/backup.env
+ExecStart=/bin/sh -c 'echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) perm-backup.service failed; see journalctl -u perm-backup.service" >> /var/log/tastile-perm-backup.log'
+ExecStart=/bin/sh -c 'if [ -n "${PERM_BACKUP_NOTIFY_CMD:-}" ]; then /bin/sh -c "$PERM_BACKUP_NOTIFY_CMD" || true; fi'
