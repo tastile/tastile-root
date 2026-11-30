@@ -100,18 +100,35 @@ foreach ($entry in $Managed) {
 }
 
 # Windows-side self-hosted runners (powershell-gate-contract etc.) are
-# plain foreground processes started by C:\actions-runner-*\start-runner.ps1;
-# nothing restarts them after they die. Check each runner dir for a live
-# Runner.Listener and relaunch when missing.
-$RunnerDirs = @('C:\actions-runner-core', 'C:\actions-runner-root', 'C:\actions-runner-desktop')
+# plain foreground processes started by C:\actions-runner-*\start-runner.ps1.
+# They must run under a Scheduled Task: children of a short-lived task or
+# ssh session are killed when the parent exits. For each runner dir the
+# watchdog ensures a dedicated task exists and is Running; the task's
+# State mirrors the listener lifetime, so a dead listener is restarted on
+# the next tick.
+$WindowsRunners = @(
+  @{ Dir = 'C:\actions-runner-core';    Task = 'GHActionsRunner-Core' },
+  @{ Dir = 'C:\actions-runner-root';    Task = 'GHActionsRunner-Root' },
+  @{ Dir = 'C:\actions-runner-desktop'; Task = 'GHActionsRunner-Desktop' }
+)
 $listeners = @(Get-CimInstance Win32_Process -Filter "Name='Runner.Listener.exe'" -ErrorAction SilentlyContinue)
-foreach ($dir in $RunnerDirs) {
-  $marker = "$dir\runner"
-  $alive = $listeners | Where-Object { $_.CommandLine -like "*$marker*" }
-  if ($alive) { continue }
-  $starter = Join-Path $dir 'start-runner.ps1'
+foreach ($r in $WindowsRunners) {
+  $starter = Join-Path $r.Dir 'start-runner.ps1'
   if (-not (Test-Path $starter)) { continue }
-  Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList @(
-    '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $starter)
-  Write-Output "watchdog: started runner '$dir'"
+
+  $task = Get-ScheduledTask -TaskName $r.Task -ErrorAction SilentlyContinue
+  if (-not $task) {
+    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument (
+      '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}"' -f $starter)
+    $logon = New-ScheduledTaskTrigger -AtLogOn
+    Register-ScheduledTask -TaskName $r.Task -Action $action -Trigger $logon `
+      -Description "GitHub Actions self-hosted runner ($($r.Dir))" -Force | Out-Null
+    $task = Get-ScheduledTask -TaskName $r.Task
+    Write-Output "watchdog: registered task '$($r.Task)'"
+  }
+
+  $alive = $listeners | Where-Object { $_.CommandLine -like "*$($r.Dir)\runner*" }
+  if (-not $alive -and $task.State -ne 'Running') {
+    Start-TaskSafe $r.Task
+  }
 }
