@@ -98,3 +98,20 @@ foreach ($entry in $Managed) {
     Start-TaskSafe $entry.KeepAliveTask
   }
 }
+
+# Windows-side self-hosted runners (powershell-gate-contract etc.) are
+# plain foreground processes started by C:\actions-runner-*\start-runner.ps1;
+# nothing restarts them after they die. Check each runner dir for a live
+# Runner.Listener and relaunch when missing.
+$RunnerDirs = @('C:\actions-runner-core', 'C:\actions-runner-root', 'C:\actions-runner-desktop')
+$listeners = @(Get-CimInstance Win32_Process -Filter "Name='Runner.Listener.exe'" -ErrorAction SilentlyContinue)
+foreach ($dir in $RunnerDirs) {
+  $marker = "$dir\runner"
+  $alive = $listeners | Where-Object { $_.CommandLine -like "*$marker*" }
+  if ($alive) { continue }
+  $starter = Join-Path $dir 'start-runner.ps1'
+  if (-not (Test-Path $starter)) { continue }
+  Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList @(
+    '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $starter)
+  Write-Output "watchdog: started runner '$dir'"
+}
