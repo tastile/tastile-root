@@ -27,6 +27,37 @@ docker.io 29.x (shared daemon, containerd image store, systemd cgroup
 driver), Node 22, JDK 21, Android SDK (`ANDROID_HOME`/`ANDROID_SDK_ROOT` in
 the android runner `.env`), Rust via rustup for user `basic`, `mold`.
 
+## Logon independence — S4U principal (root#206, applied 2026-12-01)
+
+Every keepalive / runner-launch scheduled task on the Windows host MUST use
+`LogonType=S4U` (run whether user is logged on or not, no stored password).
+`LogonType=Interactive` tasks silently revert to `Ready` and stop holding
+`wsl` sessions the moment the console/RDP session ends — observed 2026-12-01
+when an interactive session dropped: all keepalives died, `Ubuntu` distro
+powered off, WSL runners stopped, in-flight `docker build`s on `tastile-perm`
+were killed. S4U tasks survive logoff/reboot-without-logon.
+
+Managed tasks (all S4U as of 2026-12-01):
+
+- `WSL Ubuntu KeepAlive` — `wsl.exe -d Ubuntu --exec /bin/sleep infinity`
+- `TastilePermanentBackend` — `wsl.exe -d tastile-perm -u root -- /usr/local/bin/tastile-perm-keepalive`
+- `TastilePermUp` — perm stack bring-up (also run manually when distro is Stopped)
+- `TastileWslKeepAliveWatchdog` — 5-min session/task-state watchdog
+- `GHActionsRunner-{Core,Desktop,Root}` — Windows-side runner launchers
+
+Convert an existing task:
+
+```powershell
+$p = New-ScheduledTaskPrincipal -UserId 'basic' -LogonType S4U -RunLevel Highest
+Set-ScheduledTask -TaskName '<name>' -Principal $p
+Start-ScheduledTask -TaskName '<name>'
+```
+
+S4U caveats: no interactive UI/desktop access (fine for these headless
+processes), no saved-credential network access. When adding NEW scheduled
+tasks for runners/keepalives, set S4U at creation time — an Interactive
+task is a latent outage.
+
 ## Resource limits (applied 2026-11-24/25 JST)
 
 Host: 23 GiB RAM, 8 vCPU, 4 GiB swap.
