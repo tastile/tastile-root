@@ -1,0 +1,14 @@
+[Unit]
+Description=Periodic heal check for the permanent backend stack
+
+[Timer]
+# The compose bridge can silently lose container-to-container forwarding
+# minutes after a docker restart (observed recurring on this WSL2 host,
+# root#155). The heal script is a fast no-op while healthy, so a short
+# period keeps recovery automatic without masking real outages.
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target
