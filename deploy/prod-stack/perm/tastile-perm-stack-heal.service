@@ -1,0 +1,14 @@
+[Unit]
+Description=Heal the permanent backend stack after a host/WSL restart
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/tastile-perm-stack-heal.sh
+Restart=on-failure
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target
