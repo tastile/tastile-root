@@ -1,0 +1,15 @@
+[Unit]
+Description=Periodic encrypted backup of the permanent backend databases
+After=docker.service
+Requires=docker.service
+# A failed run pages the alert unit, which records the failure durably and
+# invokes PERM_BACKUP_NOTIFY_CMD when one is configured.
+OnFailure=tastile-perm-backup-alert.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/tastile-perm/backup.env
+ExecStart=/usr/local/bin/perm-backup.sh --label timer
+# Keep the backup directory bounded: keep the newest valid generations and
+# stay under PERM_BACKUP_BUDGET_GB (perm-capacity.sh defaults).
+ExecStartPost=/usr/local/bin/perm-capacity.sh --prune 7
