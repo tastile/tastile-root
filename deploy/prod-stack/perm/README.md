@@ -133,6 +133,16 @@ host 公開 port だけ docker-proxy 経由で応答）。この状態は api/wo
 api/worker 再起動で回復しない場合に caddy→api の container 内疎通を
 probe し、死亡時のみ `systemctl restart docker` へ escalate する。
 
+install（distro 内、root）:
+
+```bash
+install -m 0755 tastile-perm-stack-heal.sh /usr/local/bin/tastile-perm-stack-heal.sh
+install -m 0644 tastile-perm-stack-heal.service /etc/systemd/system/
+install -m 0644 tastile-perm-stack-heal.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now tastile-perm-stack-heal.timer
+```
+
 ## 公開範囲
 
 全 service は distro 内 loopback bind + WSL2 localhost forwarding のみ。
