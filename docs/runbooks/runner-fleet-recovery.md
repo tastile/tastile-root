@@ -27,6 +27,65 @@ docker.io 29.x (shared daemon, containerd image store, systemd cgroup
 driver), Node 22, JDK 21, Android SDK (`ANDROID_HOME`/`ANDROID_SDK_ROOT` in
 the android runner `.env`), Rust via rustup for user `basic`, `mold`.
 
+## Logon independence — S4U principal (root#206, applied 2026-12-01)
+
+Every keepalive / runner-launch scheduled task on the Windows host MUST use
+`LogonType=S4U` (run whether user is logged on or not, no stored password).
+`LogonType=Interactive` tasks silently revert to `Ready` and stop holding
+`wsl` sessions the moment the console/RDP session ends — observed 2026-12-01
+when an interactive session dropped: all keepalives died, `Ubuntu` distro
+powered off, WSL runners stopped, in-flight `docker build`s on `tastile-perm`
+were killed. S4U tasks survive logoff/reboot-without-logon.
+
+Managed tasks (all S4U as of 2026-12-01):
+
+- `WSL Ubuntu KeepAlive` — `wsl.exe -d Ubuntu --exec /bin/sleep infinity`
+- `TastilePermanentBackend` — `wsl.exe -d tastile-perm -u root -- /usr/local/bin/tastile-perm-keepalive`
+- `TastilePermUp` — perm stack bring-up (also run manually when distro is Stopped)
+- `TastileWslKeepAliveWatchdog` — 5-min session/task-state watchdog
+- `GHActionsRunner-{Core,Desktop,Root}` — Windows-side runner launchers
+
+Convert an existing task. The principal MUST be the Windows account that
+owns the WSL distributions (e.g. `rebui`, visible as
+`C:\Users\rebui\...`) — NOT a Linux user inside the distro (`basic` is a
+WSL-side account; WSL distros are per Windows user, so a Linux username
+cannot register or reach them). Using `$env:USERDOMAIN\$env:USERNAME`
+keeps the task on the account that installed it:
+
+```powershell
+$p = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType S4U -RunLevel Highest
+Set-ScheduledTask -TaskName '<name>' -Principal $p
+# Set-ScheduledTask does not touch the already-running instance, and
+# Start-ScheduledTask with the default IgnoreNew policy will not replace
+# it — an old Interactive instance would keep running until logoff.
+# Drain active work, then stop and start so the S4U instance takes over.
+Stop-ScheduledTask -TaskName '<name>'
+Start-ScheduledTask -TaskName '<name>'
+Get-ScheduledTask -TaskName '<name>'   # verify State and Principal
+```
+
+S4U caveats: no interactive UI/desktop access (fine for these headless
+processes), no saved-credential network access. When adding NEW scheduled
+tasks for runners/keepalives, set S4U at creation time — an Interactive
+task is a latent outage. `deploy/prod-stack/perm/wsl-keepalive-watchdog.ps1`
+registers `TastileWslKeepAliveWatchdog` and any missing `GHActionsRunner-*`
+tasks with an explicit S4U principal for the installing Windows user;
+re-install or re-register through that script rather than
+`Register-ScheduledTask` without `-Principal`.
+
+Install / re-install rules for the watchdog script:
+
+- Run `-Install` as the Windows account that owns the WSL distributions
+  (e.g. `rebui`). The script fails fast when `Ubuntu` / `tastile-perm`
+  are not visible to the installing account, because WSL distros are
+  per Windows user and the S4U principal becomes that account.
+- Re-running `-Install` re-registers the task but does not replace an
+  already-running instance. The script stops and starts
+  `TastileWslKeepAliveWatchdog` itself when it finds a running instance;
+  if you register tasks by hand instead, apply the same
+  `Stop-ScheduledTask` → `Start-ScheduledTask` → `Get-ScheduledTask`
+  sequence shown above.
+
 ## Resource limits (applied 2026-11-24/25 JST)
 
 Host: 23 GiB RAM, 8 vCPU, 4 GiB swap.

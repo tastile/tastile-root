@@ -64,16 +64,52 @@ function Start-TaskSafe([string]$Name) {
   }
 }
 
+# All managed tasks must be LogonType=S4U so they survive console/RDP
+# logoff (root#206). Without an explicit principal,
+# Register-ScheduledTask can create an Interactive task that silently
+# stops holding `wsl` sessions at logoff — a latent outage. The account
+# must be the Windows user that owns the WSL distros (e.g. rebui), not
+# a Linux user inside the distro (e.g. basic).
+function Get-S4UPrincipal {
+  New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" `
+    -LogonType S4U -RunLevel Highest
+}
+
 if ($Install) {
+  # The installing account becomes the S4U principal for every task this
+  # script registers. WSL distros are per Windows user, so that account
+  # MUST be the one that owns the managed distros — otherwise the
+  # watchdog sees an empty distro list and silently skips every
+  # keepalive. Fail fast when the distros are not visible here.
+  $visible = @(& wsl.exe -l -q 2>$null | ForEach-Object { $_.Trim() })
+  foreach ($entry in $Managed) {
+    if ($visible -notcontains $entry.Distro) {
+      Write-Output ("watchdog: distro '{0}' not visible to {1}\{2}; " +
+        'run -Install as the Windows account that owns the WSL distros' -f `
+        $entry.Distro, $env:USERDOMAIN, $env:USERNAME)
+      exit 1
+    }
+  }
   $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
     -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}"' -f $PSCommandPath)
   $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) `
     -RepetitionInterval (New-TimeSpan -Minutes 5)
   Register-ScheduledTask -TaskName 'TastileWslKeepAliveWatchdog' `
-    -Action $action -Trigger $trigger -Description `
+    -Action $action -Trigger $trigger -Principal (Get-S4UPrincipal) `
+    -Description `
     'Restarts WSL keepalive sessions lost to WSL VM/distro restarts (root#206).' `
     -Force | Out-Null
   Write-Output "watchdog: installed 'TastileWslKeepAliveWatchdog' (every 5 min)"
+  # Re-registering does not replace an already-running instance: the old
+  # instance keeps its previous logon type until restarted. -Install is
+  # an operator action (never run from inside the task itself), so it is
+  # safe to recycle the instance here.
+  $task = Get-ScheduledTask -TaskName 'TastileWslKeepAliveWatchdog'
+  if ($task.State -eq 'Running') {
+    Stop-ScheduledTask -TaskName 'TastileWslKeepAliveWatchdog'
+    Start-ScheduledTask -TaskName 'TastileWslKeepAliveWatchdog'
+    Write-Output "watchdog: restarted 'TastileWslKeepAliveWatchdog' so the S4U instance takes over"
+  }
   exit 0
 }
 
@@ -122,6 +158,7 @@ foreach ($r in $WindowsRunners) {
       '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}"' -f $starter)
     $logon = New-ScheduledTaskTrigger -AtLogOn
     Register-ScheduledTask -TaskName $r.Task -Action $action -Trigger $logon `
+      -Principal (Get-S4UPrincipal) `
       -Description "GitHub Actions self-hosted runner ($($r.Dir))" -Force | Out-Null
     $task = Get-ScheduledTask -TaskName $r.Task
     Write-Output "watchdog: registered task '$($r.Task)'"
