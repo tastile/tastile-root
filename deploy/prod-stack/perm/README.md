@@ -177,3 +177,48 @@ continuous uptime、container も 5 分以上 uptime を保持。
 
 注意: `systemd-inhibit` の option は `--who` / `--why` であり `--reason` ではない
 （`--reason` を渡すと exit code 1 で unit が再起動ループする）。
+
+## backup と age identity の運用（root#146）
+
+`perm-backup.timer` が毎日 04:04 JST に `perm-backup.service` を起動し、
+`tastile` / `tastile_auth` DB を dump → `/dev/shm` 経由で age 暗号化 →
+`${PERM_BACKUP_ROOT}`（既定 `/mnt/c/WSL/perm-backup`）へ generation 単位で
+保管する。直近の実測（2026-12-01 04:03 JST）は成功、backup root は約 17MB。
+
+### 鍵の配置（現行）
+
+- **recipient（公開側）**: distro の `/etc/tastile-perm/backup.env` にある
+  `PERM_BACKUP_RECIPIENT`。script は未設定なら fail-closed で backup を
+  拒否する（平文 backup を作らない）。
+- **identity（秘密側）**: backup host には置かない。drill 用 default path
+  は `/root/perm-backup.agekey` だが、drill 後に host から削除する運用。
+  正本は別物理ホスト（現状 Mac）に保管し、`perm-restore.sh --identity`
+  または `AGE_IDENTITY_FILE` で復元時にだけ distro へ一時配置する。
+- **passphrase**: identity file が passphrase 保護の場合、その保管先は
+  Infisical（project secrets SoT、ADR-0012/0015）とし、repo・Issue・
+  PR・checkpoint には値を書かない。
+
+### 失効・ローテーション手順
+
+1. `age-keygen` で新 keypair を生成し、秘密側は上記と同じ別物理ホスト +
+   Infisical 保管ルールで登録する。
+2. distro の `/etc/tastile-perm/backup.env` の `PERM_BACKUP_RECIPIENT` を
+   新 recipient へ更新（`systemctl restart perm-backup.service` は不要、
+   次回 timer 実行から有効）。
+3. 旧 recipient で暗号化済みの generation は retention の間は旧 identity
+   で復号可能。retention は `perm-capacity.sh --prune 7`（最新 7 valid
+   generation を保持、backup root が budget 超過時は古い順に追加削除）
+   で管理する。旧 identity は残存 generation が全て削除されるまで保管し、
+   その後は保管場所から削除して失効とする。
+4. 旧 identity の漏洩が疑われる場合は手順 3 を待たず、旧 identity を
+   即時削除し、残存 generation の復元可能性を「旧鍵なしでは不可」として
+   記録する（backup の平文化は行わない）。
+
+### 失敗通知
+
+`PERM_BACKUP_NOTIFY_CMD`（`/etc/tastile-perm/backup.env`）を設定すると、
+backup 失敗時に `tastile-perm-backup-alert.service` がそのコマンドを実行
+する。未設定でも失敗は `/var/log/tastile-perm-backup.log` と
+`${PERM_BACKUP_ROOT}/.last-status.json` に durable 記録される。外部到達
+経路（ntfy / メール等）の選択は operator 判断で、選定後に backup.env へ
+設定する。
