@@ -73,6 +73,19 @@ tasks with an explicit S4U principal for the installing Windows user;
 re-install or re-register through that script rather than
 `Register-ScheduledTask` without `-Principal`.
 
+Install / re-install rules for the watchdog script:
+
+- Run `-Install` as the Windows account that owns the WSL distributions
+  (e.g. `rebui`). The script fails fast when `Ubuntu` / `tastile-perm`
+  are not visible to the installing account, because WSL distros are
+  per Windows user and the S4U principal becomes that account.
+- Re-running `-Install` re-registers the task but does not replace an
+  already-running instance. The script stops and starts
+  `TastileWslKeepAliveWatchdog` itself when it finds a running instance;
+  if you register tasks by hand instead, apply the same
+  `Stop-ScheduledTask` → `Start-ScheduledTask` → `Get-ScheduledTask`
+  sequence shown above.
+
 ## Resource limits (applied 2026-11-24/25 JST)
 
 Host: 23 GiB RAM, 8 vCPU, 4 GiB swap.
