@@ -64,13 +64,25 @@ function Start-TaskSafe([string]$Name) {
   }
 }
 
+# All managed tasks must be LogonType=S4U so they survive console/RDP
+# logoff (root#206). Without an explicit principal,
+# Register-ScheduledTask can create an Interactive task that silently
+# stops holding `wsl` sessions at logoff — a latent outage. The account
+# must be the Windows user that owns the WSL distros (e.g. rebui), not
+# a Linux user inside the distro (e.g. basic).
+function Get-S4UPrincipal {
+  New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" `
+    -LogonType S4U -RunLevel Highest
+}
+
 if ($Install) {
   $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
     -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}"' -f $PSCommandPath)
   $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) `
     -RepetitionInterval (New-TimeSpan -Minutes 5)
   Register-ScheduledTask -TaskName 'TastileWslKeepAliveWatchdog' `
-    -Action $action -Trigger $trigger -Description `
+    -Action $action -Trigger $trigger -Principal (Get-S4UPrincipal) `
+    -Description `
     'Restarts WSL keepalive sessions lost to WSL VM/distro restarts (root#206).' `
     -Force | Out-Null
   Write-Output "watchdog: installed 'TastileWslKeepAliveWatchdog' (every 5 min)"
@@ -122,6 +134,7 @@ foreach ($r in $WindowsRunners) {
       '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}"' -f $starter)
     $logon = New-ScheduledTaskTrigger -AtLogOn
     Register-ScheduledTask -TaskName $r.Task -Action $action -Trigger $logon `
+      -Principal (Get-S4UPrincipal) `
       -Description "GitHub Actions self-hosted runner ($($r.Dir))" -Force | Out-Null
     $task = Get-ScheduledTask -TaskName $r.Task
     Write-Output "watchdog: registered task '$($r.Task)'"

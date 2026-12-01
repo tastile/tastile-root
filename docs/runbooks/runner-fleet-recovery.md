@@ -45,18 +45,33 @@ Managed tasks (all S4U as of 2026-12-01):
 - `TastileWslKeepAliveWatchdog` — 5-min session/task-state watchdog
 - `GHActionsRunner-{Core,Desktop,Root}` — Windows-side runner launchers
 
-Convert an existing task:
+Convert an existing task. The principal MUST be the Windows account that
+owns the WSL distributions (e.g. `rebui`, visible as
+`C:\Users\rebui\...`) — NOT a Linux user inside the distro (`basic` is a
+WSL-side account; WSL distros are per Windows user, so a Linux username
+cannot register or reach them). Using `$env:USERDOMAIN\$env:USERNAME`
+keeps the task on the account that installed it:
 
 ```powershell
-$p = New-ScheduledTaskPrincipal -UserId 'basic' -LogonType S4U -RunLevel Highest
+$p = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType S4U -RunLevel Highest
 Set-ScheduledTask -TaskName '<name>' -Principal $p
+# Set-ScheduledTask does not touch the already-running instance, and
+# Start-ScheduledTask with the default IgnoreNew policy will not replace
+# it — an old Interactive instance would keep running until logoff.
+# Drain active work, then stop and start so the S4U instance takes over.
+Stop-ScheduledTask -TaskName '<name>'
 Start-ScheduledTask -TaskName '<name>'
+Get-ScheduledTask -TaskName '<name>'   # verify State and Principal
 ```
 
 S4U caveats: no interactive UI/desktop access (fine for these headless
 processes), no saved-credential network access. When adding NEW scheduled
 tasks for runners/keepalives, set S4U at creation time — an Interactive
-task is a latent outage.
+task is a latent outage. `deploy/prod-stack/perm/wsl-keepalive-watchdog.ps1`
+registers `TastileWslKeepAliveWatchdog` and any missing `GHActionsRunner-*`
+tasks with an explicit S4U principal for the installing Windows user;
+re-install or re-register through that script rather than
+`Register-ScheduledTask` without `-Principal`.
 
 ## Resource limits (applied 2026-11-24/25 JST)
 
