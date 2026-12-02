@@ -1,7 +1,7 @@
 # Goal — NF04: Tastileの実用化と無料正式公開
 
 - Goal ID: NF04-FORMAL-RELEASE
-- Revision: 1 / 2026-11-30
+- Revision: 2 / 2026-12-01（Goal・Proof不変、実行規則の是正）
 - 実行・進捗の正本: [root #155](https://github.com/tastile/tastile-root/issues/155)
 - 要求・全42タスク・構成・予算の正本: [root #141](https://github.com/tastile/tastile-root/issues/141)
 - 個人実用化: [#105](https://github.com/tastile/tastile-root/issues/105)、[#150](https://github.com/tastile/tastile-root/issues/150)、[#154](https://github.com/tastile/tastile-root/issues/154)、[#196](https://github.com/tastile/tastile-root/issues/196)
@@ -35,7 +35,7 @@ Gateに加えて、#155の最終受入として配布・公開の実動作を確
 - Goalのために未達Proofのクリティカルパスを自ら選択する。基盤（永続DB→Core/worker→認証/接続）を先に成立させ、クライアント実装を並行し、統合候補を実環境に反映する。稼働基盤が存在する場合は再構築せず活用する。全PRの完了待ちを無関係な作業の前提にしない。
 - 通常の設計・分解・優先度・実装・修正・検証・review・release統合は自律判断。必要な仕様/ADR/ACは所有正本へ反映。通常ticketは最小十分の局所/契約検証と独立review、重い実機/全E2E/負荷/配布は原則freeze後のRCへ集約。安全上必要な早期検証のみ追加。ローカル検証も有効な経路であり、CI queueや無関係flakeを全体停止理由にしない。架空status・無断bypassは禁止。
 - 並列化は現行Constitution/ADR/AGENTSの隔離条件を満たす場合のみ。同じbranch/共有checkout/DB/stackのmutable ownerを一意にし、引継ぎは固定SHA・generation・証跡で行う。再起動/ビルド/DB操作を競合させない。
-- 各repoの採用済み `rebuildup/aude-skills`（旧 `rebuildup/project-init`）の版・固定SHAとvendor/lock内容を確認して継承する。旧称の参照は新名称で解決。upstream reconciliation baselineや最新版を採用済みSHAと誤認せず、未確定なら現行repoの固定内容を記録し、更新は別の正本変更として扱う。
+- 着手・再開・監督時に `rebuildup/aude-skills`（旧 `rebuildup/project-init`）の最新正式公開版を確認し、更新があれば対象repoの標準bootstrap/更新経路で適用する。採用版・SHA・vendor/lockは証跡として記録し、過去版へ固定しない（明示指定・再現検証を除く）。既存プロジェクト固有契約を維持し、古いvendor/profile/automationと新方針の矛盾は#210で正本と実設定を整合する。最新正式版が要求するticket-classのreadiness通過後の自律landingを適用し、release-classのみ現スレッドの明示承認を必須とする。並列実行時のlanding担当・RC freeze・不可逆操作の境界は維持する。Ready化、局所検証、既存Goal内の通常設計判断には追加承認を要求しない。
 - 成功済みProofを無意味に繰り返さず、失敗から具体的な修正へ進む。レビュー・計画・報告・次の担当選択だけで完了としない。長い観測や外部イベント待機は独立タスクを進行し、再開に必要な条件を#155へ永続化する。
 
 ## Proofの記録と停止条件

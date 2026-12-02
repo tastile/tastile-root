@@ -81,7 +81,7 @@ Windows native / macOS native / GUI application / physical device / installed ap
 
 verification executorは最低限、candidate identity、environment identity、procedure、result、evidence artifact、source mutation有無を記録する。
 
-singleton environmentはparallelizeを要求しない。exclusive lease / serialization / queue等でMutable Ownership Safetyを満たす。
+singleton environmentはparallelizeを要求しない。exclusive lease / serialization / queue等でMutable Ownership Safetyを満たす。GUI操作経路とmodal/alertの非干渉規律は、該当時のみ導入済みの `debug-execution` を参照する。
 
 unexpectedなtracked source/config mutationが生じた場合、そのままcurrent candidateのverification evidenceとして採用しない。expected behaviorとしてmutation自体を検証する場合を除き、clean candidateで再実行する。
 
@@ -114,5 +114,6 @@ clone
 - credential boundary
 - resource/lifecycle cleanup
 - durable result extraction / recovery
+- snapshotの永続性、suspend / resume、provider喪失時の復旧、remote artifactの耐久性（create / destroyの費用だけで比べない）
 
 同等以上ならprovider implementationは自由に置換できる。単なるworktree分離をruntime isolationのproofとして扱わない。

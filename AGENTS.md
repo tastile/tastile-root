@@ -63,6 +63,9 @@ repository である。ルートの Git 状態だけで子リポジトリの状�
   openapi-typescript）の drift と advisory を release 前、または bump 直前に read-only で確認する。
 - `parallel-orchestration`: worker への実装委譲、並列化、再割当、停止、成果物統合。
 - `github-delivery`: Issue の着手、Draft PR、release branch、検証証跡、明示的な完了処理。
+- `debug-execution`: GUI・入力・実行経路の選択が結果を左右する debug / 検証時に、非侵襲の
+  実行経路（headless / background observation / native window）を選ぶ。通常の logic debug や
+  新規 verification gate には使わない（aude-skills v0.15.0 で採用、root#210）。
 
 ## 検証と commit
 
