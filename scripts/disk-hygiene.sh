@@ -90,7 +90,7 @@ cmd_check() {
     fkib="$(free_kib "$path")" || blocked "cannot stat $path"
     [ -n "$fkib" ] || blocked "cannot determine free space for $path"
     local fgib avail_kib need_kib
-    avail_kib=$((fkib * 1024))
+    avail_kib=$fkib
     need_kib=$((min_gb * 1024 * 1024))
     fgib=$(awk -v k="$fkib" 'BEGIN{printf "%.1f", k/1024/1024}')
     echo "$PROG: $path free=${fgib}GiB required>=${min_gb}GiB"
