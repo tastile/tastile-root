@@ -87,11 +87,15 @@ api は **port 31410** で listen させること (31400 は CLI が常に拒否
 ### 2.4 credential の自前発行 (秘密情報は配布されない)
 
 ```bash
-# 1) owner 作成 + session token 取得 (TASTILE_ENV=development で password auth 有効)
+# 1) owner 作成 + session token 取得
+#    SignupRequest は `password` が必須 (contract 上 non-optional)。
+#    v1 は user store を持たず password は検証・保存されないため任意文字列でよい。
+#    password auth は TASTILE_ENV=development|dev|test|ci|local (未設定も有効)
+#    でのみ受理され、production 系では 503 (Forbidden kind) になる。
 curl -s -X POST http://127.0.0.1:31410/v1/auth/signup \
   -H 'content-type: application/json' \
-  -d '{"email":"muse-verify@example.com","display_name":"muse-verify"}'
-# => session_id / owner_id / token / expires_at
+  -d '{"email":"muse-verify@example.com","password":"unused","display_name":"muse-verify"}'
+# => {"session_id","owner_id","token","expires_at"} (AuthView)
 
 # 2) file credential を自分で作成 (mode 600 必須)
 mkdir -p ~/.config/tastile-muse && chmod 700 ~/.config/tastile-muse
