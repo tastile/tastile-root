@@ -59,12 +59,24 @@ Island は「現在の実行状態と次の一手」を常時提示し、必要�
 
 | Platform | 常駐サーフェス | 展開表現 | 状態の補助面 |
 | --- | --- | --- | --- |
-| macOS | Menu bar extra（NSStatusItem） | クリックで NSPanel（compact → expanded の morph） | 通知センター、Dock icon なし（accessory app）、本体 window |
+| macOS | ハードウェアノッチ搭載 display では **ノッチ一体型 capsule**（画面上端・ノッチ中央に flush した borderless panel）。ノッチ非搭載 display では Menu bar extra（NSStatusItem） | capsule の bottom edge を伸ばす morph（compact pill → expanded card）。card mode は status item 直下の panel | 通知センター、Dock icon なし（accessory app）、本体 window |
 | Windows | System tray icon（既存 `TrayIconService`） | tray click で flyout / quick panel | Toast、既存 InterventionWindow、本体 window |
 | Web | なし（ブラウザ制約） | dashboard の active card + 通知 permission | PWA 通知（将来）、メール等は対象外 |
 | Android（後続） | Notification / quick settings tile | shade expanded | 既存 foreground service 方針に従う |
 
 macOS の Island panel は Dynamic Island 同様 **compact と expanded が同じ view hierarchy の density 違い** であることを目指す。別画面への遷移ではなく、同一内容の morph として実装する（`motion-system`：状態変化に意味のある continuity を持たせる）。
+
+### 3.3 ノッチ一体型 surface（macOS、2026-12-03 改訂）
+
+ノッチ搭載 MacBook では、Island を **ハードウェアノッチに物理的に一体化した capsule** として実装する。menu bar extra は操作入口として残すが、常駐表現の主役はノッチ側へ移す。
+
+- **検出**: `NSScreen.auxiliaryTopLeftArea`/`auxiliaryTopRightArea` + `safeAreaInsets.top` でノッチ矩形を取得する。外部 display・iMac・Mac mini では検出されず、status-item anchored card mode へ fallback する。
+- **形状遷移**: panel の top edge は常に画面上端・ノッチ中央に固定し、**bottom edge だけが伸びる**。compact はノッチ幅 + 小さな対称 margin の pill（top corners は直角 = 画面端に flush、bottom のみ rounded）、expanded は同じ anchor から下へ広がる card。frame morph は `NSAnimationContext`（約 0.38s easeInEaseOut）で連続化し、内容は 1 つの view hierarchy の density 違いとする。
+- **ネイティブ素材**: ノッチ面は bezel と同じ黒の capsule + hairline stroke（物理ノッチが不透明黒であるため、素材としても黒が正しい）。card mode は `.ultraThinMaterial` を維持する。WebView は使わない — すべて SwiftUI/AppKit の native rendering。
+- **dead zone**: content は常にノッチ深さ（`safeAreaInsets.top`）より下に配置し、カメラ cutout の上に描画しない。
+- **ambient 既定**: ノッチモードでは compact pill が常駐（Dynamic Island と同じ ambient presence）。hidden はユーザーの明示 dismiss のみ。card mode は従来通り click で出現。
+- **操作**: status item click / capsule click で compact ⇄ expanded を巡回。Esc・外側 click・deactivate で expanded → compact。非活性 panel（`.nonactivatingPanel`）で focus を奪わない。
+- **制約**: 表示中の画面移動・ノッチ有無の動的変化は初期実装の対象外（起動時検出）。スリープ復帰後の再 anchor は実利用で確認する。
 
 ## 4. 状態モデル
 
@@ -216,12 +228,12 @@ Command 共通規約（v1/14 §1-1 を UX へ翻訳）:
 
 ### 9.1 macOS（tastile-mac）
 
-- `NSStatusItem`（menu bar extra）を常駐サーフェスとする。アイコンは phase を反映（working=塗り、break=別 symbol、attention=badge 的表現、signedOut=灰色）。
-- クリックで `IslandPanel`（borderless NSPanel、`.nonactivatingPanel`、status item に anchor）を compact → expanded で morph 表示。SwiftUI で内容を実装し、AppKit で window 挙動を制御する。
-- compact は status item 直下の小パネル（アイコン + 1 行）。expanded は同じ panel が高さを伸ばして詳細 + 操作を表示。
+- **ノッチ搭載 display**: §3.3 のノッチ一体型 capsule を常駐サーフェスとする。compact pill は起動時から ambient 表示。`NSStatusItem` は操作入口（click で compact ⇄ expanded 巡回、right-click menu）として残し、アイコンは phase を反映する。
+- **ノッチ非搭載 display**: `NSStatusItem` を常駐サーフェスとし、click で status item 直下の `IslandPanel`（borderless NSPanel、`.nonactivatingPanel`）を compact → expanded で morph 表示。
+- いずれも SwiftUI で内容を実装し、AppKit で window 挙動を制御する。WebView は使用しない。
 - グローバル hotkey は初期実装の対象外（権限・競合の検証後に追加）。
-- Dock icon は出さない（`.accessory` activation policy）。メニューバーアイコンが唯一の常駐表現。
-- 設定は `UserDefaults` + Keychain（session token）。API base URL は dev 用に環境変数 / 設定で切替。
+- Dock icon は出さない（`.accessory` activation policy）。
+- 設定は `UserDefaults` + Keychain（session token）。API base URL は sign-in panel の「サーバー設定」から変更可能（変更時は旧 server の session を破棄）。
 - auth は desktop と同じ system browser PKCE を最終形とするが、初期実装は email/password sign-in（development の `/v1/auth/signin`）+ api token 入力をサポートし、PKCE は web auth contract 確定後に接続する。
 
 ### 9.2 Windows（tastile-desktop）への写像
