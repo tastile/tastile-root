@@ -1,6 +1,6 @@
 # Tastile 共通 UX 設計 — Mac 先行
 
-Status: 正本（draft → 実装検証で確定）
+Status: 正本（tastile-mac 実装で §10 の 1–4 を検証済み: state machine test、実 API E2E、全 phase 実画像、実行ライフサイクル live 観測）
 Created: 2026-12-03
 Owners: tastile-root（cross-client product / UX 判断）、各 client repo（platform 表現）
 関連: [root#141](https://github.com/tastile/tastile-root/issues/141)（リリース計画 v0.4）、[root#155](https://github.com/tastile/tastile-root/issues/155)（実行正本）、`tastile-core/docs/product/product.yaml`、`tastile-core/v1/14-read-model-and-endpoint.md` §1-1
