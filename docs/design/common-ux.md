@@ -3,7 +3,7 @@
 Status: 正本（tastile-mac 実装で §10 の 1–4 を検証済み: state machine test、実 API E2E、全 phase 実画像、実行ライフサイクル live 観測）
 Created: 2026-12-03
 Owners: tastile-root（cross-client product / UX 判断）、各 client repo（platform 表現）
-関連: [root#141](https://github.com/tastile/tastile-root/issues/141)（リリース計画 v0.4）、[root#155](https://github.com/tastile/tastile-root/issues/155)（実行正本）、`tastile-core/docs/product/product.yaml`、`tastile-core/v1/14-read-model-and-endpoint.md` §1-1
+関連: [common-visual.md](common-visual.md)（視覚 token・素材・形状・密度・モーションの正本）、[root#141](https://github.com/tastile/tastile-root/issues/141)（リリース計画 v0.4）、[root#155](https://github.com/tastile/tastile-root/issues/155)（実行正本）、`tastile-core/docs/product/product.yaml`、`tastile-core/v1/14-read-model-and-endpoint.md` §1-1
 適用した design Skills: `rebuildup/design-skills` の `interaction-state`（state graph）、`apple-hig`（platform adaptation）、`design-discipline`（意味の再構成）、`motion-system`（遷移表現）、`visual-hierarchy`（優先順位配分）。`rebuildup/aude-skills` v0.15.3 の `design-refinement` / `system-quality` / `quality-gate` を手順として適用。
 
 ## 1. 目的と範囲
