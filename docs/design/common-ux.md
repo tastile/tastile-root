@@ -1,6 +1,6 @@
 # Tastile 共通 UX 設計 — Mac 先行
 
-Status: 正本（tastile-mac 実装で §10 の 1–4 を検証済み: state machine test、実 API E2E、全 phase 実画像、実行ライフサイクル live 観測）
+Status: 正本（tastile-mac 実装で §10 の 1–4 を検証済み: state machine test、実 API E2E、全 phase 実画像、実行ライフサイクル live 観測。2026-12-04 改訂: §4.3–§4.5 の pointer interaction contract — hover 展開・離脱収納・pin・誤展開防止・遷移反転 — を必須化。実ポインター録画による検証は tastile-mac PR#2 で追跡）
 Created: 2026-12-03
 Owners: tastile-root（cross-client product / UX 判断）、各 client repo（platform 表現）
 関連: [common-visual.md](common-visual.md)（視覚 token・素材・形状・密度・モーションの正本）、[root#141](https://github.com/tastile/tastile-root/issues/141)（リリース計画 v0.4）、[root#155](https://github.com/tastile/tastile-root/issues/155)（実行正本）、`tastile-core/docs/product/product.yaml`、`tastile-core/v1/14-read-model-and-endpoint.md` §1-1
@@ -52,7 +52,7 @@ Island は「現在の実行状態と次の一手」を常時提示し、必要�
 原則:
 
 - Island は **表示と入口** であり、domain 状態の正本ではない。開いている/閉じているで予定・実行・履歴は変化しない。
-- 展開はユーザーの明示操作または system の escalate 判定でのみ起きる。勝手に modal を占有しない（ただし §6 の intervention policy は例外として定義する）。
+- 展開はユーザーの明示操作（click、または §4.5 の hover intent 滞留）または system の escalate 判定でのみ起きる。通過するだけの pointer・誤操作・勝手な modal 占有はしない（ただし §6 の intervention policy は例外として定義する）。
 - Island が閉じていても OS 通知と本体アプリ（window）が状態を引き継ぐ。Island は体験の一部であり、唯一の窓口ではない。
 
 ### 3.2 Platform presentation
@@ -75,7 +75,7 @@ macOS の Island panel は Dynamic Island 同様 **compact と expanded が同�
 - **ネイティブ素材**: ノッチ面は bezel と同じ黒の capsule + hairline stroke（物理ノッチが不透明黒であるため、素材としても黒が正しい）。card mode は `.ultraThinMaterial` を維持する。WebView は使わない — すべて SwiftUI/AppKit の native rendering。
 - **dead zone**: content は常にノッチ深さ（`safeAreaInsets.top`）より下に配置し、カメラ cutout の上に描画しない。
 - **ambient 既定**: ノッチモードでは compact pill が常駐（Dynamic Island と同じ ambient presence）。hidden はユーザーの明示 dismiss のみ。card mode は従来通り click で出現。
-- **操作**: status item click / capsule click で compact ⇄ expanded を巡回。Esc・外側 click・deactivate で expanded → compact。非活性 panel（`.nonactivatingPanel`）で focus を奪わない。
+- **操作**: status item click / capsule click で compact ⇄ expanded を巡回（click は pin を伴う明示 intent）。pointer が Island surface に滞留（hover dwell）すると compact → expanded の peek が開き、離脱で compact へ戻る。pin 留め中は離脱しても開いたまま。Esc・外側 click・deactivate は常に compact へ戻す。非活性 panel（`.nonactivatingPanel`）で focus を奪わない。pointer 契約の詳細は §4.3–§4.5。
 - **制約**: 表示中の画面移動・ノッチ有無の動的変化は初期実装の対象外（起動時検出）。スリープ復帰後の再 anchor は実利用で確認する。
 
 ## 4. 状態モデル
@@ -116,38 +116,67 @@ needsDecision > planConflict > working/paused > scheduledSoon > idle
 
 ### 4.3 Presentation state
 
-Island の presentation は有限状態機械とする（`interaction-state` Skill の state table 方式）。
+Island の presentation は有限状態機械とする（`interaction-state` Skill の state table 方式）。pointer 操作の具体契約は §4.5 に定める。
 
 ```
 hidden ──(click / hotkey / escalate)──▶ compact
-compact ──(click / hover intent)─────▶ expanded
-expanded ──(click outside / Esc / focus loss)─▶ compact
+compact ──(click)────────────────────▶ expanded (pinned)
+compact ──(hover dwell)──────────────▶ expanded (peek)
+expanded (peek) ──(pointer leave)────▶ compact
+expanded (peek) ──(click / pin)──────▶ expanded (pinned)
+expanded (pinned) ──(unpin)──────────▶ expanded (peek)
+expanded ──(outside click / Esc / focus loss)─▶ compact
 compact ──(panel close / app quit)───▶ hidden
 ```
 
 - `hidden`: status item のみ（menu bar icon）。アイコンクリックで `compact`。
 - `compact`: status item 近傍に最小パネル（phase icon + 1 行テキスト）。Dynamic Island の compact 相当。
-- `expanded`: 同パネルが morph して詳細 + 操作群を表示。高さアニメーションで compact → expanded の continuity を保つ。
+- `expanded`: 同パネルが morph して詳細 + 操作群を表示。高さアニメーションで compact → expanded の continuity を保つ。`peek`（hover で開いた一時状態）と `pinned`（明示操作で留めた状態）は exit 挙動が user-observable に異なるため区別する。
 
 遷移規則:
 
 - `expanded` は同時に 1 つだけ。別 window（timeline 等）を開く場合は Island を `compact` に戻す（modal 競合の単一 authority = `IslandController`）。
 - `compact`/`expanded` の切替は presentation のみ。command の enqueue / cancel は起きない。
+- `pinned` は presentation state ではなく expanded の latch として扱う。pin 中は pointer 離脱で閉じない。pin 解除・外側 click・Esc・deactivate は常に `compact` へ戻し pin を clear する（明示 dismiss は pin より優先）。
+- compact ⇄ expanded の frame morph は単一の animation transaction とし、遷移途中の逆方向 event は **retarget** する。state は event 時点で即時確定し、animation completion を state authority にしない（`interaction-state` / `motion-system`）。
 - パネル外 click、Esc、アプリ deactivate で `expanded → compact`。macOS の convention に従いパネルは `.nonactivatingPanel` とし、focus を奪わない。
-- hover による自動展開は **初期実装では行わない**（誤展開のコストが便益を上回る）。将来の設定項目として残す。
 
 ### 4.4 Transition legality と event
 
 | Event | 有効 state | 遷移 / 動作 |
 | --- | --- | --- |
-| status item click | hidden/compact/expanded | hidden→compact、compact→expanded、expanded→compact（toggle ではなく意図的な巡回） |
-| hotkey（グローバル、将来） | 全て | hidden/compact→expanded |
-| Esc / outside click | expanded | → compact |
-| app deactivate | expanded | → compact（nonactivating panel の convention） |
+| status item click / capsule tap | hidden/compact/expanded | hidden→compact、compact→expanded pinned、expanded peek→pinned、expanded pinned→compact（toggle ではなく意図的な巡回） |
+| pointer enter（Island surface） | compact | hover dwell 経過で expanded peek（§4.5）。dwell 前の exit は cancel |
+| pointer enter（Island surface） | expanded peek | pending な離脱収納を cancel（遷移反転） |
+| pointer exit | expanded peek | leave grace 経過で compact。pinned では無視 |
+| pin / unpin | expanded | peek⇄pinned の latch 反転。presentation は維持 |
+| hotkey（グローバル、将来） | 全て | hidden/compact→expanded pinned |
+| Esc / outside click | expanded | → compact（pin clear） |
+| app deactivate | expanded | → compact（pin clear、nonactivating panel の convention） |
 | sync event（SSE / poll） | 全て | domain phase を再導出。presentation は維持 |
 | prompt pending 0→1+ | 全て | `needsDecision` を compact 表示へ反映。intervention policy（§6）の escalate 判定へ |
 | command 送信 | operative 操作時 | pending 表示 → result で確定 or conflict surface |
 | connectivity 断 | 全て | `degraded` 重畳。queued command は保持 |
+
+### 4.5 Pointer interaction contract
+
+compact pill が常駐するため、pointer が通過するだけで expanded が開くと作業を阻害する。以下を **必須契約** とする。閾値の初期値は product 判断であり、設定可能・実利用で調整する。
+
+| 規則 | 契約 |
+| --- | --- |
+| hover 展開 | pointer が Island surface に **連続して滞留** した場合のみ compact → expanded peek。滞留閾値（hover dwell）は初期値 400ms。dwell 到達前の exit は展開を cancel し、通過 pointer では開かない |
+| 離脱収納 | expanded peek で pointer が surface 全体から離脱した場合、短い猶予（leave grace、初期値 250ms）の後 compact へ戻る。pinned では離脱しても閉じない |
+| pin 留め | expanded の pin 操作（pin button または capsule/status-item click）で peek → pinned。pinned は pointer 離脱では閉じない。閉じるには pin 解除または明示 dismiss（capsule click / Esc / outside click / deactivate）を要する |
+| 誤展開防止 | (1) hover dwell による滞留判定、(2) 明示 dismiss 直後は pointer が surface 内に残っていても hover 再展開を抑止し、exit → 再 enter を要求する re-arm latch、(3) click は常に pin を伴う明示 intent とし、hover（peek）と経路を分離する |
+| 遷移反転 | compact⇄expanded の frame animation 中に逆方向 event が来た場合、進行中 animation を破棄せず **現在 frame から逆方向へ retarget** する。state は event 時点で確定し、animation completion を待たない |
+| drag / scroll 中 | pointer button pressed 中は hover 展開を抑止する（drag 誤判定防止）。離脱収納は drag 終了後の pointer 位置で再評価する |
+
+実装上の注意:
+
+- hover の enter/exit は Island surface 全体（compact pill / expanded card を含む同一 view hierarchy）で判定する。sub-element 間の移動では exit しない。
+- 判定は AppKit / SwiftUI の pointer tracking に委ね、座標 polling をしない。
+- dwell / grace / suppression の閾値は token 化し、`interaction-state` の stress case（rapid enter/exit、collapse 途中の re-enter、pin 中の outside click、dismiss 直後の再 hover）で固定する。
+- この契約は presentation のみを対象とし、command の意味論（§7）や domain phase（§4.2）を変えない。
 
 ## 5. 情報階層と visual 表現
 
@@ -167,6 +196,7 @@ compact ──(panel close / app quit)───▶ hidden
 - 次の予定 1〜2 件（timeline 先頭）
 - prompt バッジ（`needsDecision` 時は最優先セクションへ昇格）
 - degraded banner（最終同期時刻）
+- pin（expanded を pointer 離脱で閉じない latch。peek ⇄ pinned。§4.5）
 - footer: 本体アプリを開く / 設定
 
 expanded の高さは内容で可変とし、compact との morph で「同じものが開いた」ことを伝える。情報密度は Mac の pointer + keyboard workflow に合わせ desktop-density を許容する（`apple-hig`：platform context で density を変える）。
@@ -228,7 +258,7 @@ Command 共通規約（v1/14 §1-1 を UX へ翻訳）:
 
 ### 9.1 macOS（tastile-mac）
 
-- **ノッチ搭載 display**: §3.3 のノッチ一体型 capsule を常駐サーフェスとする。compact pill は起動時から ambient 表示。`NSStatusItem` は操作入口（click で compact ⇄ expanded 巡回、right-click menu）として残し、アイコンは phase を反映する。
+- **ノッチ搭載 display**: §3.3 のノッチ一体型 capsule を常駐サーフェスとする。compact pill は起動時から ambient 表示。`NSStatusItem` は操作入口（click で compact ⇄ expanded 巡回、right-click menu）として残し、アイコンは phase を反映する。pointer 操作は §4.5 の contract に従う（hover dwell 展開・離脱収納・pin・誤展開防止・遷移反転）。
 - **ノッチ非搭載 display**: `NSStatusItem` を常駐サーフェスとし、click で status item 直下の `IslandPanel`（borderless NSPanel、`.nonactivatingPanel`）を compact → expanded で morph 表示。
 - いずれも SwiftUI で内容を実装し、AppKit で window 挙動を制御する。WebView は使用しない。
 - グローバル hotkey は初期実装の対象外（権限・競合の検証後に追加）。
@@ -256,7 +286,8 @@ Command 共通規約（v1/14 §1-1 を UX へ翻訳）:
 2. **実 API E2E**: ローカル Core API + 実 PostgreSQL に対し、signup → tile 作成 → execution start/pause/resume/finish → prompt resolve を Island UI から実行し、各 phase の実画像を取得する。
 3. **実画像**: compact / expanded / needsDecision / degraded / signedOut の各状態の screenshot を evidence として残す。
 4. **実利用**: 日常の 1 セッション分の操作（開始・中断・再開・完了・prompt 応答）を実際に行い、詰まった点・不要な遷移を記録して設計へ反映する。
-5. **Windows/Web 展開**: 本書の写像表に従い desktop tray / web dashboard へ段階適用し、各 repo の issue で追跡する。
+5. **Pointer interaction**: §4.5 の hover 展開・離脱収納・pin・誤展開防止・遷移反転を実ポインター操作で検証し、画面録画を証跡とする。API 成功を UX 完成の根拠にしない。
+6. **Windows/Web 展開**: 本書の写像表に従い desktop tray / web dashboard へ段階適用し、各 repo の issue で追跡する。
 
 ## 11. 未決定事項（decision frontier）
 
@@ -264,5 +295,6 @@ Command 共通規約（v1/14 §1-1 を UX へ翻訳）:
 
 - `scheduledSoon` / `degraded` の閾値初期値 → 実利用で調整（設定可能にする）。
 - macOS の L3 intervention を全画面強制にするか → 実利用と accessibility 検証後に決定。
-- hover 展開・global hotkey → 初期実装対象外、後続 issue。
+- hover dwell / leave grace / suppression の閾値初期値 → 実利用で調整（設定可能にする）。
+- global hotkey → 初期実装対象外、後続 issue。
 - PKCE auth の接続時期 → tastile-web の desktop-auth-contract に合わせる。
