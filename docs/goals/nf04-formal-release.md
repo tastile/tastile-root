@@ -1,7 +1,7 @@
 # Goal — NF04: Tastileの実用化と無料正式公開
 
 - Goal ID: NF04-FORMAL-RELEASE
-- Revision: 1 / 2026-11-30
+- Revision: 3 / 2026-12-05（Mac先行デザイン再受入を追加。既存正式リリースgate・承認境界は維持）
 - 実行・進捗の正本: [root #155](https://github.com/tastile/tastile-root/issues/155)
 - 要求・全42タスク・構成・予算の正本: [root #141](https://github.com/tastile/tastile-root/issues/141)
 - 個人実用化: [#105](https://github.com/tastile/tastile-root/issues/105)、[#150](https://github.com/tastile/tastile-root/issues/150)、[#154](https://github.com/tastile/tastile-root/issues/154)、[#196](https://github.com/tastile/tastile-root/issues/196)
@@ -12,7 +12,9 @@
 
 Windows Desktopを主力とし、Web・CLI・Museと同じ正本を利用して、ユーザーが日常の要求を入力し、予定化・実行・変化への再調整・継続を完結できるTastileを完成させる。Coreが予定判断を担い、人間やMuseに手動修復・スケジューラ再実装を要求しない。永続DB、Core API/Worker、認証、同期、通知、復旧を備えた恒久稼働基盤で個人実用を成立させ、追加クラウド利用料金0円の範囲で安全な招待制・実測に基づく登録上限を持つ無料ユーザー向け正式公開を完了する。
 
-Web必須・Desktop主力・CLI/Muse連携・既存データの意味保存を維持する。Android等の後続優先度を変更せず、既存契約・作業を破棄しない。目標は実装量やテスト数ではなく実際に利用可能な製品である。正式公開の承認境界は後述の通り。
+Web必須・Desktop主力・CLI/Muse連携・既存データの意味保存を維持する。
+
+Mac は UI/UX の先行参照実装とし、[Mac デザイン再受入契約](../design/macos-design-acceptance.md) の M1–M5 / V1–V6 と比較・収束・owner 受入を必須とする。旧 Mac 候補の機能合格をデザイン合格とみなさず、新デザインの Windows/Web 展開は Mac の受入後に行う。既存 Windows/Web の機能不具合修正・正式リリース要件は並行継続する。Android等の後続優先度を変更せず、既存契約・作業を破棄しない。目標は実装量やテスト数ではなく実際に利用可能な製品である。正式公開の承認境界は後述の通り。
 
 ## Proof gates
 
