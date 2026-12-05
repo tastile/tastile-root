@@ -1,14 +1,14 @@
 # macOS アプリ面の正本 — Island 以外の surface
 
-Status: draft for review（root#221 / Mac#1 系列の拡張）
+Status: デザイン受入 NOT_RUN（2026-12-05 差戻し）。[Mac 再受入契約](macos-design-acceptance.md) が必須。以下の旧実装構成・wire 契約は baseline とし、視覚構成・操作導線を固定しない。
 親正本: `common-ux.md`（state model・pointer contract・platform 写像）、`common-visual.md`（visual token）
 適用 Skills: rebuildup/design-skills（interaction-state / motion-system / visual-hierarchy / apple-hig）
 
 ## 1. 目的と範囲
 
-Mac#1/PR#2 で Island（常駐サーフェス）は完了した。本書は残りの Mac surface — **メインウィンドウ（Timeline / タスク管理）と Quick Create** — の視覚設計・操作体系・データ契約を正本化し、Windows Desktop / Web の参照実装が従うべき shared contract を固定する。
+Mac#1/PR#2 の Island は機能実装済みだがデザイン受入未達。本書は残りの Mac surface — **メインウィンドウ（Timeline / タスク管理）と Quick Create** — の視覚設計・操作体系・データ契約を正本化し、Windows Desktop / Web の参照実装に必要な shared contract を再受入契約と整合させる。
 
-参考画像（`tastile-ui-reference.png`）の役割は **visual language の基準**である。内容は AI quota 統計ダーク UI であり、Tastile の機能レイアウトを規定するものではない。抽出するのは: near-black blue canvas、card surface の階層、metric の tabular 数値、status color の意味付け、密度の高い row 表現。
+参考画像（`tastile-ui-reference.png`）の役割は **visual language の基準**である。内容は AI quota 統計ダーク UI であり、Tastile の機能レイアウトを規定するものではない。抽出するのはノッチとの連続形状、素材階層、密度、数値の視認性。テキスト行とカードの模倣ではない。
 
 ## 2. Surface inventory
 
@@ -21,7 +21,9 @@ Mac#1/PR#2 で Island（常駐サーフェス）は完了した。本書は残�
 
 Dock icon は出さない（`.accessory`）。Main Window は status item menu・Island footer・global shortcut（将来）から開く。window を閉じても app は常駐する。
 
-## 3. Main Window 構造
+## 3. Main Window 構造（旧候補 baseline）
+
+下記 toolbar/tab 構造は旧候補。採用構造は全 surface の時間表現・操作配置を比較して決定する。
 
 単一 window、上部 toolbar + コンテンツの 2 領域。sidebar は持たない（surface が 2 つしかないため tab で十分）。
 
@@ -40,6 +42,8 @@ Dock icon は出さない（`.accessory`）。Main Window は status item menu�
 - 「+ 新規作成」は Quick Create sheet を開く。Island expanded footer の「アプリを開く」も同じ window を開く。
 
 ## 4. Timeline（タイムライン）
+
+再受入 V3 を必須とし、予定と実績・未配置・重複/inside・空白・現在時刻を時間関係で理解できるようにする。下記の初期操作範囲は旧候補であり、編集導線の未実装を完成扱いしない。
 
 ### 4.1 表示
 
@@ -65,6 +69,8 @@ Dock icon は出さない（`.accessory`）。Main Window は status item menu�
 
 ## 5. タスク（Tiles 管理）
 
+再受入 V3 を必須とする。状態・期限・時間要求・繰返し・次の実行の関係を視覚化する構成を比較する。旧 row 表現を固定しない。
+
 ### 5.1 表示
 
 `GET /v1/tiles?limit=200` の read model を lifecycle で 3 群に分ける（server の `derive_lifecycle`: 0=READY / 1=STARTED / 2=DONE）:
@@ -89,7 +95,7 @@ Dock icon は出さない（`.accessory`）。Main Window は status item menu�
 
 ## 6. Quick Create
 
-sheet（window 内 modal）。目的は「頭に浮かんだものを 10 秒で置く」こと。
+旧候補は sheet（window 内 modal）。目的は「頭に浮かんだものを 10 秒で置く」こと。入口・shortcut・詳細 authoring の配置は再受入 V3 で再設計。
 
 ### 6.1 入力
 
@@ -111,6 +117,8 @@ sheet を閉じ、Tasks/Timeline を再 fetch し、新規 tile が見えるこ�
 
 ## 7. Visual / Interaction の写像
 
+再受入契約の時間・状態の視覚表現、素材・形状、即応モーションが優先。以下の寸法は旧候補であり比較後に確定する。
+
 - 全 surface で `IslandTheme`（common-visual.md の token）を共有: canvas / elevated / raised / hairline / accent / status 色。
 - density は desktop-density（pointer + keyboard 前提）。row 高 36–44px、corner radius 8–12px、card は `elevated` + `hairline` stroke。
 - motion: window 内の出現は 0.18–0.25s ease-out。Island の morph contract（§4.5）は panel 専用で、window 内 view 遷移に適用しない。
@@ -118,6 +126,8 @@ sheet を閉じ、Tasks/Timeline を再 fetch し、新規 tile が見えるこ�
 - pointer contract（common-ux §4.5）は Island panel に適用済み。window 内では drag が window move と競合しないよう、content の drag を実装しない。
 
 ## 8. Windows / Web への参照実装マッピング
+
+Mac のデザイン再受入まで展開保留。下表は既存機能の対応関係であり、視覚受入済みを意味しない。
 
 | Mac surface | Windows (tastile-desktop) 既存対応 | Web (tastile-web) 既存対応 | shared contract |
 | --- | --- | --- | --- |
@@ -129,6 +139,8 @@ sheet を閉じ、Tasks/Timeline を再 fetch し、新規 tile が見えるこ�
 Mac は **simple create（task/scheduled）のみ**を正本化する。recurring / flow / condition を含む完全な create は web/desktop の既存実装が正本であり、Mac への完全 parity は後続 issue とする（共通化するのは wire contract であって UI 実装ではない）。
 
 ## 9. 検証計画
+
+[Mac 再受入契約](macos-design-acceptance.md) の全必須項目・比較証跡・owner 受入を追加する。以下は機能回帰証明であり単独では完成条件にならない。
 
 1. `swift build` / `swift test`（既存 21 + 新規 view model test）。
 2. `--snapshot` に Main Window 3 面（timeline / tasks / quick-create）の render を追加し PNG evidence。
