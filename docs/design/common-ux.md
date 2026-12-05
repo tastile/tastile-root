@@ -71,8 +71,8 @@ macOS の Island panel は Dynamic Island 同様 **compact と expanded が同�
 ノッチ搭載 MacBook では、Island を **ハードウェアノッチに物理的に一体化した capsule** として実装する。menu bar extra は操作入口として残すが、常駐表現の主役はノッチ側へ移す。
 
 - **検出**: `NSScreen.auxiliaryTopLeftArea`/`auxiliaryTopRightArea` + `safeAreaInsets.top` でノッチ矩形を取得する。外部 display・iMac・Mac mini では検出されず、status-item anchored card mode へ fallback する。
-- **形状遷移**: panel の top edge は常に画面上端・ノッチ中央に固定し、**bottom edge だけが伸びる**。compact はノッチ幅 + 小さな対称 margin の pill（top corners は直角 = 画面端に flush、bottom のみ rounded）、expanded は同じ anchor から下へ広がる card。frame morph は §4.5 と common-visual §7 の即応・非対称・連続 retarget 契約で連続化し、内容は 1 つの view hierarchy の density 違いとする。
-- **ネイティブ素材**: ノッチ面は bezel と同じ黒の capsule + hairline stroke（物理ノッチが不透明黒であるため、素材としても黒が正しい）。card mode は `.ultraThinMaterial` を維持する。WebView は使わない — すべて SwiftUI/AppKit の native rendering。
+- **形状遷移**: panel の top edge は常に画面上端・ノッチ中央に固定し、**画面上端を固定したまま下方と左右へ連続的に伸縮する**。compact はノッチ幅に適応する小さな capsule（画面端に flush し、肩の曲率を含む外形は再受入契約で比較）、expanded は同じ anchor から下へ広がる card。frame morph は §4.5 と common-visual §7 の即応・非対称・連続 retarget 契約で連続化し、内容は 1 つの view hierarchy の density 違いとする。
+- **ネイティブ素材**: 物理ノッチ近傍は bezel と連続する不透明面とし、展開部は native material と不透明面の組合せを実壁紙上で比較する。全面黒や hairline を必須にしない。非ノッチ card mode も同じ素材原則で評価する。WebView は使わない — すべて SwiftUI/AppKit の native rendering。
 - **dead zone**: content は常にノッチ深さ（`safeAreaInsets.top`）より下に配置し、カメラ cutout の上に描画しない。
 - **ambient 既定**: ノッチモードでは compact pill が常駐（Dynamic Island と同じ ambient presence）。hidden はユーザーの明示 dismiss のみ。card mode は従来通り click で出現。
 - **操作**: status item click / capsule click で compact ⇄ expanded を巡回（click は pin を伴う明示 intent）。pointer 進入に即応して compact → expanded peek へ連続的に変形し、通過・離脱には即座に逆方向へ反応する。pin 留め中は離脱しても開いたまま。Esc・外側 click・deactivate は常に compact へ戻す。非活性 panel（`.nonactivatingPanel`）で focus を奪わない。pointer 契約の詳細は §4.3–§4.5。
@@ -130,7 +130,7 @@ compact ──(panel close / app quit)───▶ hidden
 ```
 
 - `hidden`: status item のみ（menu bar icon）。アイコンクリックで `compact`。
-- `compact`: status item 近傍に最小パネル（phase icon + 1 行テキスト）。Dynamic Island の compact 相当。
+- `compact`: status item 近傍に最小パネル（時間・状態・必要な固有名を最小面積で視覚化）。Dynamic Island の compact 相当。
 - `expanded`: 同パネルが morph して詳細 + 操作群を表示。高さアニメーションで compact → expanded の continuity を保つ。`peek`（hover で開いた一時状態）と `pinned`（明示操作で留めた状態）は exit 挙動が user-observable に異なるため区別する。
 
 遷移規則:
